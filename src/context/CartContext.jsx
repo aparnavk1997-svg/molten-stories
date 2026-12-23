@@ -192,7 +192,7 @@ export function CartProvider({ children }) {
   // Derived state calculations
   const resolvedItems = useMemo(() => {
     return state.items
-      .filter((i) => getProduct(i.id))
+      .filter((i) => getProduct(i.id) && !getProduct(i.id).disabled)
       .map((i) => ({ ...getProduct(i.id), qty: i.qty }));
   }, [state.items, getProduct]);
 
@@ -202,7 +202,7 @@ export function CartProvider({ children }) {
         id: h.id,
         note: h.note || '',
         items: (h.items || [])
-          .filter((i) => getProduct(i.id))
+          .filter((i) => getProduct(i.id) && !getProduct(i.id).disabled)
           .map((i) => ({ ...getProduct(i.id), qty: i.qty })),
         packagingFee: GIFT_BOX_PRICE,
       }))

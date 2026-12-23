@@ -113,31 +113,40 @@ export default function ProductDetail() {
             <div><dt>Ordering</dt><dd>Confirmed on WhatsApp</dd></div>
           </dl>
 
-          <div className="detail-cta">
-            <button
-              className="btn btn-cart"
-              onClick={(e) => add(product.id, e.currentTarget.closest('.detail')?.querySelector('.detail-media img, .detail-media svg'))}
-            >
-              Add to bag
-            </button>
-            <button
-              className="btn btn-buy"
-              onClick={() => {
-                if (isAddressValid(address)) {
-                  placeOrder([{ ...product, qty: 1 }]);
-                } else {
-                  add(product.id);
-                  navigate('/bag');
-                }
-              }}
-            >
-              Place order
-            </button>
-          </div>
-          <p className="muted small">
-            Place order opens WhatsApp with this candle in your message. We'll confirm availability,
-            delivery charges and payment details.
-          </p>
+          {product.disabled ? (
+            <>
+              <p><span className="oos-tag oos-inline">Out of stock</span></p>
+              <p className="muted small">This candle is out of stock right now. Check back soon.</p>
+            </>
+          ) : (
+            <>
+              <div className="detail-cta">
+                <button
+                  className="btn btn-cart"
+                  onClick={(e) => add(product.id, e.currentTarget.closest('.detail')?.querySelector('.detail-media img, .detail-media svg'))}
+                >
+                  Add to bag
+                </button>
+                <button
+                  className="btn btn-buy"
+                  onClick={() => {
+                    if (isAddressValid(address)) {
+                      placeOrder([{ ...product, qty: 1 }]);
+                    } else {
+                      add(product.id);
+                      navigate('/bag');
+                    }
+                  }}
+                >
+                  Place order
+                </button>
+              </div>
+              <p className="muted small">
+                Place order opens WhatsApp with this candle in your message. We'll confirm availability,
+                delivery charges and payment details.
+              </p>
+            </>
+          )}
         </div>
       </div>
 

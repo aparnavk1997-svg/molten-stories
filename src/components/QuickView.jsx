@@ -51,7 +51,11 @@ export default function QuickView({ product, onClose }) {
           <h2 id={titleId} className="detail-title">{product.name}</h2>
           <div className="detail-price"><PriceTag product={product} large /></div>
           <p className="lead">{product.desc}</p>
-          <button type="button" className="btn btn-block" onClick={addToBag}>Add to bag</button>
+          {product.disabled ? (
+            <button type="button" className="btn btn-block" disabled>Out of stock</button>
+          ) : (
+            <button type="button" className="btn btn-block" onClick={addToBag}>Add to bag</button>
+          )}
           <Link
             to={`/product/${product.id}`}
             className="btn btn-outline btn-block"

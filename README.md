@@ -58,7 +58,7 @@ Ask the project owner for the URL and anon key. Reading products needs nothing m
 
 ## Admin
 
-`/admin` signs in with a Supabase Auth email and password. Admins can add, edit, hide and delete products and upload photos. Changes appear for all visitors straight away. Security is enforced by the database rules in the migration, not by the browser: anyone can read enabled products, and only signed-in users can write.
+`/admin` signs in with a Supabase Auth email and password. Admins can add, edit, mark out of stock and delete products and upload photos. Out-of-stock products stay in the shop with an "Out of stock" label and can't be bought; this needs [`supabase/migrations/0011_out_of_stock_visible.sql`](supabase/migrations/0011_out_of_stock_visible.sql), which lets visitors read them. Changes appear for all visitors straight away. Security is enforced by the database rules in the migration, not by the browser: anyone can read products, and only signed-in users can write.
 
 ## Deployment
 
@@ -87,6 +87,18 @@ When an admin changes an order's status from **Placed** to **Confirmed** in `/ad
 - Sent from the [`order-confirmed-email`](netlify/functions/order-confirmed-email.mjs) Netlify function through the shop's Gmail account. It uses the same Netlify environment variables as the welcome email: `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. Optional: `SITE_URL` (used in the tracking link; defaults to `https://moltenstories.netlify.app`) and `MAIL_FROM_NAME`.
 - Setup: run [`supabase/migrations/0009_order_customer_email.sql`](supabase/migrations/0009_order_customer_email.sql) in the SQL Editor. It adds an admin-only function that looks up a customer's email from their order.
 - The function is not served by `npm run dev`; it only runs on Netlify (or with `netlify dev`).
+
+## Product order
+
+In `/admin` → Products, drag a product onto another to change the order it appears in the shop, on the home page and elsewhere. Setup: run [`supabase/migrations/0010_product_order.sql`](supabase/migrations/0010_product_order.sql) in the SQL Editor **before deploying this change**; it adds the `sort_order` column. New products go to the end of the list.
+
+
+
+## Photo gallery
+
+The `/gallery` page shows photos of the candle-making journey, newest first, and visitors can tap a photo to see it larger. Admins add photos in `/admin` → Gallery (pick many at once; each is shrunk before upload) and can delete them there. Setup: run [`supabase/migrations/0012_photo_gallery.sql`](supabase/migrations/0012_photo_gallery.sql) in the SQL Editor. It adds the `gallery_photos` table and the `gallery-images` storage bucket, readable by everyone and writable only by admins.
+
+Each photo can have an optional caption (up to 140 characters). Admins type one before uploading (it is used for every photo picked in that batch) or edit it later under each photo in `/admin` → Gallery; it shows under the photo in the gallery and on the home page polaroids (which fall back to the month and year). Setup: also run [`supabase/migrations/0013_gallery_captions.sql`](supabase/migrations/0013_gallery_captions.sql), and do it before deploying this code.
 
 ## Instagram feed
 

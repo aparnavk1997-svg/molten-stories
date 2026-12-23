@@ -19,9 +19,10 @@ export default function ProductCard({ product }) {
   return (
     <article className="card" ref={revealRef}>
       <div className="card-media-wrap">
-        <Link to={`/product/${product.id}`} className="card-media">
+        <Link to={`/product/${product.id}`} className={`card-media ${product.disabled ? 'is-oos' : ''}`}>
           <ProductImage product={product} />
         </Link>
+        {product.disabled && <span className="oos-tag">Out of stock</span>}
         <button
           type="button"
           className="quick-btn"
@@ -62,7 +63,9 @@ export default function ProductCard({ product }) {
         <p className="card-desc muted small">{product.desc}</p>
         <PriceTag product={product} />
         <div className="card-footer">
-          {qty === 0 ? (
+          {product.disabled ? (
+            <button className="btn btn-small btn-block" disabled>Out of stock</button>
+          ) : qty === 0 ? (
             <button
               className="btn btn-small btn-block"
               onClick={(e) => add(product.id, e.currentTarget.closest('.card')?.querySelector('.card-media img, .card-media svg'))}

@@ -15,6 +15,7 @@ const fromRow = (r) => {
     color: r.color || '#c9a95c',
     images: r.images || [],
     desc: r.description || '',
+    sortOrder: r.sort_order,
   };
   if (r.old_price != null && Number(r.old_price) > p.price) p.old = Number(r.old_price);
   if (r.disabled) p.disabled = true;
@@ -55,7 +56,7 @@ export function ProductsProvider({ children }) {
 
   const refresh = useCallback(async () => {
     if (!supabaseEnabled) return;
-    const { data, error } = await supabase.from('products').select('*').order('id');
+    const { data, error } = await supabase.from('products').select('*').order('sort_order').order('id');
     if (error) {
       setLoadError('Could not load the latest products.');
     } else {
@@ -81,12 +82,12 @@ export function ProductsProvider({ children }) {
 
   const value = useMemo(
     () => ({
-      // Storefront only sees enabled products; the admin page uses allProducts.
-      products: products.filter((p) => !p.disabled),
+      // Disabled products stay in the list and are shown as "Out of stock" (`p.disabled`); they can't be bought.
+      products,
       allProducts: products,
       loading,
       loadError,
-      getProduct: (id) => products.find((p) => p.id === Number(id) && !p.disabled),
+      getProduct: (id) => products.find((p) => p.id === Number(id)),
       addProduct: async (data) => {
         const { error } = await supabase.from('products').insert(toRow(data));
         if (error) fail(error);
@@ -105,6 +106,19 @@ export function ProductsProvider({ children }) {
         const { error } = await supabase.from('products').update({ disabled: !enabled }).eq('id', id);
         if (error) fail(error);
         await refresh();
+      },
+      // ids = every product id in the new order; saves positions 1, 2, 3 ... for the ones that moved.
+      reorderProducts: async (ids) => {
+        const changed = ids
+          .map((id, i) => ({ id, sort_order: i + 1 }))
+          .filter((c) => products.find((p) => p.id === c.id)?.sortOrder !== c.sort_order);
+        const results = await Promise.all(
+          changed.map((c) => supabase.from('products').update({ sort_order: c.sort_order }).eq('id', c.id).select('id'))
+        );
+        // A write the database refuses (no permission) returns no error, just no rows.
+        const failed = results.find((res) => res.error || !res.data?.length);
+        await refresh();
+        if (failed) fail(failed.error || { message: 'The new order was not saved. Check that you are signed in as an admin.' });
       },
       deleteProduct: async (id) => {
         const { error } = await supabase.from('products').delete().eq('id', id);

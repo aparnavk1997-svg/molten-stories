@@ -50,7 +50,7 @@ export default function GiftBox() {
   const ready = count >= GIFT_MIN;
 
   const visible = useMemo(
-    () => (filter === 'All' ? products : products.filter((p) => categoriesOf(p).includes(filter))),
+    () => products.filter((p) => !p.disabled && (filter === 'All' || categoriesOf(p).includes(filter))),
     [products, filter]
   );
 

@@ -3,6 +3,7 @@ import Reveal from '../components/Reveal';
 import ProductCarousel from '../components/ProductCarousel';
 import Testimonials from '../components/Testimonials';
 import InstagramStrip from '../components/InstagramStrip';
+import GalleryStrip from '../components/GalleryStrip';
 import { useProducts } from '../context/ProductsContext';
 import { GIFT_ENQUIRY, whatsappUrl } from '../utils/whatsapp';
 
@@ -99,6 +100,8 @@ export default function Home() {
       </section>
 
       <Testimonials />
+
+      <GalleryStrip />
 
       <InstagramStrip />
     </>

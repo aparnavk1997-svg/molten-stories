@@ -24,6 +24,7 @@ export default function Header() {
           <NavLink to="/" end onClick={close}>Home</NavLink>
           <NavLink to="/shop" onClick={close}>Shop</NavLink>
           <NavLink to="/about" onClick={close}>Our Story</NavLink>
+          <NavLink to="/gallery" onClick={close}>Gallery</NavLink>
           <NavLink to="/contact" onClick={close}>Contact</NavLink>
           <NavLink to="/saved" className="nav-saved" onClick={close}>
             Favourites{savedCount > 0 ? ` (${savedCount})` : ''}

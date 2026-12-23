@@ -20,6 +20,7 @@ import Policy from './pages/Policy';
 import GiftBox from './pages/GiftBox';
 import Saved from './pages/Saved';
 import Review from './pages/Review';
+import Gallery from './pages/Gallery';
 
 function NotFound() {
   return (
@@ -59,6 +60,7 @@ export default function App() {
           <Route path="/gift-box" element={<GiftBox />} />
           <Route path="/saved" element={<Saved />} />
           <Route path="/review" element={<Review />} />
+          <Route path="/gallery" element={<Gallery />} />
           <Route path="/about" element={<About />} />
           <Route path="/contact" element={<Contact />} />
           <Route path="/policies/:slug" element={<Policy />} />

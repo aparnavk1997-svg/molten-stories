@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { formatDate } from '../utils/orders';
+import { useDragAutoScroll } from '../utils/dragScroll';
 
 const UNSET = 999;
 const STATUS_LABEL = { pending: 'New — waiting', approved: 'Shown on site', rejected: 'Hidden' };
@@ -9,6 +10,9 @@ const stars = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
 
 export default function AdminReviews() {
   const [reviews, setReviews] = useState([]);
+  const [dragId, setDragId] = useState(null);
+  const [overId, setOverId] = useState(null);
+  useDragAutoScroll(dragId != null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -56,6 +60,30 @@ export default function AdminReviews() {
     update(r, { sort_order: n }, n === UNSET ? 'Position cleared.' : `Moved to position ${n}.`);
   };
 
+  // Drag a shown review onto another to move it there; shown reviews are renumbered 1, 2, 3 ...
+  const drop = async (targetId) => {
+    const fromId = dragId;
+    setDragId(null);
+    setOverId(null);
+    if (!fromId || fromId === targetId) return;
+    const shown = sorted.filter((r) => r.status === 'approved');
+    const from = shown.findIndex((r) => r.id === fromId);
+    const to = shown.findIndex((r) => r.id === targetId);
+    if (from < 0 || to < 0) return;
+    const [moved] = shown.splice(from, 1);
+    shown.splice(to, 0, moved);
+    const changes = shown.map((r, i) => ({ id: r.id, sort_order: i + 1 })).filter((c) => c.sort_order !== reviews.find((r) => r.id === c.id).sort_order);
+    setNotice('');
+    const results = await Promise.all(changes.map((c) => supabase.from('reviews').update({ sort_order: c.sort_order }).eq('id', c.id)));
+    const failed = results.find((res) => res.error);
+    if (failed) setError(failed.error.message);
+    else {
+      setError('');
+      setNotice(`Moved ${moved.name}'s review to position ${to + 1}.`);
+    }
+    load();
+  };
+
   const remove = async (r) => {
     if (!window.confirm(`Delete ${r.name}'s review permanently?`)) return;
     const { error: err } = await supabase.from('reviews').delete().eq('id', r.id);
@@ -73,14 +101,26 @@ export default function AdminReviews() {
         {newCount > 0 && <span className="muted small"> · {newCount} new</span>}
       </h3>
       <p className="muted small panel-pad">
-        New reviews are shown on the homepage straight away and get the next position (1, 2, 3…) automatically. Change a position to reorder, or Disable a review to hide it.
+        New reviews are shown on the homepage straight away and get the next position (1, 2, 3…) automatically. Drag a shown review up or down to reorder it (or change its position number), or Disable a review to hide it.
       </p>
       {notice && <p className="admin-notice panel-pad" role="status">{notice}</p>}
       {error && <p className="error panel-pad" role="alert">{error}</p>}
       {reviews.length === 0 && !error && <p className="panel-pad muted">No reviews yet.</p>}
       <ul className="plain">
         {sorted.map((r) => (
-          <li key={r.id} className={`admin-row ${r.status === 'rejected' ? 'is-disabled' : ''}`}>
+          <li
+            key={r.id}
+            className={`admin-row ${r.status === 'rejected' ? 'is-disabled' : ''} ${r.status === 'approved' ? 'is-draggable' : ''} ${dragId === r.id ? 'is-dragging' : ''} ${overId === r.id && dragId !== r.id ? 'is-drop-target' : ''}`}
+            draggable={r.status === 'approved'}
+            onDragStart={(e) => { setDragId(r.id); e.dataTransfer.effectAllowed = 'move'; }}
+            onDragEnd={() => { setDragId(null); setOverId(null); }}
+            onDragOver={(e) => {
+              if (!dragId || r.status !== 'approved') return;
+              e.preventDefault();
+              setOverId(r.id);
+            }}
+            onDrop={(e) => { e.preventDefault(); if (r.status === 'approved') drop(r.id); }}
+          >
             <div className="cart-info">
               <strong>{r.name}{r.city ? ` · ${r.city}` : ''}</strong>
               <span className="muted small">

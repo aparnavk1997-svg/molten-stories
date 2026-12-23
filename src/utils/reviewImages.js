@@ -3,13 +3,13 @@ import { supabase } from '../lib/supabase';
 export const MAX_REVIEW_PHOTOS = 3;
 const MAX_SIDE = 1200;
 
-/** Shrinks a photo to a JPEG (so phone photos upload quickly), uploads it, and returns its public URL. */
-export async function uploadReviewPhoto(file) {
-  const blob = await new Promise((resolve, reject) => {
+/** Shrinks a photo to a JPEG blob (so phone photos upload quickly). */
+export function shrinkToJpeg(file, maxSide = MAX_SIDE) {
+  return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      const scale = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
+      const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
       const canvas = document.createElement('canvas');
       canvas.width = Math.round(img.width * scale);
       canvas.height = Math.round(img.height * scale);
@@ -26,6 +26,11 @@ export async function uploadReviewPhoto(file) {
     };
     img.src = url;
   });
+}
+
+/** Shrinks a photo to a JPEG, uploads it, and returns its public URL. */
+export async function uploadReviewPhoto(file) {
+  const blob = await shrinkToJpeg(file);
   const path = `${crypto.randomUUID()}.jpg`;
   const { error } = await supabase.storage.from('review-images').upload(path, blob, {
     contentType: 'image/jpeg',

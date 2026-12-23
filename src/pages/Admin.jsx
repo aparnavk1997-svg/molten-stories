@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import ProductImage, { getImages } from '../components/ProductImage';
 import ImageFitDialog from '../components/ImageFitDialog';
@@ -6,10 +6,12 @@ import { categories, categoriesOf } from '../data/products';
 import { useProducts } from '../context/ProductsContext';
 import { fileToSource } from '../utils/imageFit';
 import { formatINR } from '../utils/pricing';
+import { useDragAutoScroll } from '../utils/dragScroll';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import AdminOrders from '../components/AdminOrders';
 import AdminReviews from '../components/AdminReviews';
+import AdminGallery from '../components/AdminGallery';
 
 const CATEGORY_OPTIONS = categories.filter((c) => c !== 'All');
 const EMPTY = { name: '', categories: [CATEGORY_OPTIONS[0]], price: '', old: '', color: '#c9a95c', desc: '', images: [] };
@@ -73,10 +75,16 @@ function Login() {
 
 export default function Admin() {
   const {
-    allProducts: products, loading: productsLoading, loadError, addProduct, updateProduct, setProductEnabled, deleteProduct,
+    allProducts: products, loading: productsLoading, loadError, addProduct, updateProduct, setProductEnabled, reorderProducts, deleteProduct,
   } = useProducts();
   const { enabled: supabaseEnabled, loading: authLoading, session, isAdmin, signOut } = useAuth();
   const [busy, setBusy] = useState(false);
+  // The dragged / hovered product ids live in refs too, so the drop handler never reads a stale render.
+  const dragRef = useRef(null);
+  const overRef = useRef(null);
+  const [dragId, setDragId] = useState(null);
+  const [overId, setOverId] = useState(null);
+  useDragAutoScroll(dragId != null);
   const [searchParams, setSearchParams] = useSearchParams();
   const [editingId, setEditingId] = useState(null); // null = adding a new product
   const [form, setForm] = useState(EMPTY);
@@ -263,8 +271,24 @@ export default function Admin() {
   const toggleEnabled = (p) =>
     run(
       () => setProductEnabled(p.id, !!p.disabled),
-      p.disabled ? `"${p.name}" is now visible in the shop.` : `"${p.name}" is hidden from the shop.`
+      p.disabled ? `"${p.name}" is back in stock.` : `"${p.name}" is now shown as out of stock.`
     );
+
+  // Drag a product onto another to move it to that spot in the shop's order.
+  const dropProduct = (targetId) => {
+    const fromId = dragRef.current;
+    dragRef.current = null;
+    overRef.current = null;
+    setDragId(null);
+    setOverId(null);
+    if (!fromId || targetId == null || fromId === targetId) return;
+    const ids = products.map((p) => p.id);
+    const to = ids.indexOf(targetId);
+    ids.splice(ids.indexOf(fromId), 1);
+    ids.splice(to, 0, fromId); // the product takes the dropped-on product's place
+    const moved = products.find((p) => p.id === fromId);
+    run(() => reorderProducts(ids), `Moved "${moved.name}" to position ${to + 1}.`);
+  };
 
   const remove = async (p) => {
     if (!window.confirm(`Delete "${p.name}"?`)) return;
@@ -277,7 +301,7 @@ export default function Admin() {
       <div className="section-head">
         <div>
           <p className="eyebrow">Admin</p>
-          <h1 className="h1-small">{tab === 'orders' ? 'Orders' : tab === 'reviews' ? 'Reviews' : 'Manage products'}</h1>
+          <h1 className="h1-small">{tab === 'orders' ? 'Orders' : tab === 'reviews' ? 'Reviews' : tab === 'gallery' ? 'Photo gallery' : 'Manage products'}</h1>
         </div>
         <button className="btn btn-outline btn-small" onClick={signOut}>Sign out</button>
       </div>
@@ -285,11 +309,14 @@ export default function Admin() {
         <button className={`btn btn-small ${tab === 'products' ? '' : 'btn-outline'}`} onClick={() => setTab('products')}>Products</button>
         <button className={`btn btn-small ${tab === 'orders' ? '' : 'btn-outline'}`} onClick={() => setTab('orders')}>Orders</button>
         <button className={`btn btn-small ${tab === 'reviews' ? '' : 'btn-outline'}`} onClick={() => setTab('reviews')}>Reviews</button>
+        <button className={`btn btn-small ${tab === 'gallery' ? '' : 'btn-outline'}`} onClick={() => setTab('gallery')}>Gallery</button>
       </div>
       {tab === 'orders' ? (
         <AdminOrders />
       ) : tab === 'reviews' ? (
         <AdminReviews />
+      ) : tab === 'gallery' ? (
+        <AdminGallery />
       ) : (
       <>
       <p className="muted small">Changes are saved to the database and appear for all visitors straight away.</p>
@@ -385,21 +412,41 @@ export default function Admin() {
           </div>
         </form>
 
-        <div className="panel">
+        <div
+          className="panel"
+          onDragEnter={(e) => { if (dragRef.current != null) e.preventDefault(); }}
+          onDragOver={(e) => { if (dragRef.current != null) e.preventDefault(); }}
+          onDrop={(e) => { e.preventDefault(); dropProduct(overRef.current); }}
+        >
           <h3 className="panel-title">
             Products ({products.length})
             {products.some((p) => p.disabled) && (
-              <span className="muted small"> · {products.filter((p) => p.disabled).length} hidden</span>
+              <span className="muted small"> · {products.filter((p) => p.disabled).length} out of stock</span>
             )}
           </h3>
           {products.length === 0 && <p className="panel-pad muted">No products yet.</p>}
+          {products.length > 1 && <p className="muted small panel-pad">Drag a product up or down to set the order it appears in the shop.</p>}
+          {(errors.save || loadError) && <p className="error panel-pad" role="alert">{errors.save || loadError}</p>}
           <ul className="plain">
             {products.map((p) => (
-              <li key={p.id} className={`admin-row ${p.disabled ? 'is-disabled' : ''}`}>
+              <li
+                key={p.id}
+                className={`admin-row is-draggable ${p.disabled ? 'is-disabled' : ''} ${dragId === p.id ? 'is-dragging' : ''} ${overId === p.id && dragId !== p.id ? 'is-drop-target' : ''}`}
+                draggable={!busy}
+                onDragStart={(e) => {
+                  dragRef.current = p.id;
+                  overRef.current = null;
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData('text/plain', String(p.id)); // Firefox and Safari need data to start a drag
+                  setDragId(p.id);
+                }}
+                onDragEnd={() => { dragRef.current = null; overRef.current = null; setDragId(null); setOverId(null); }}
+                onDragOver={() => { if (dragRef.current != null) { overRef.current = p.id; setOverId(p.id); } }}
+              >
                 {p.disabled ? (
                   <span className="cart-thumb"><ProductImage product={p} /></span>
                 ) : (
-                  <Link to={`/product/${p.id}`} className="cart-thumb" aria-label={`View ${p.name}`}>
+                  <Link to={`/product/${p.id}`} className="cart-thumb" aria-label={`View ${p.name}`} draggable={false}>
                     <ProductImage product={p} />
                   </Link>
                 )}
@@ -407,19 +454,19 @@ export default function Admin() {
                   {p.disabled ? (
                     <strong>{p.name}</strong>
                   ) : (
-                    <Link to={`/product/${p.id}`}><strong>{p.name}</strong></Link>
+                    <Link to={`/product/${p.id}`} draggable={false}><strong>{p.name}</strong></Link>
                   )}
                   <span className="muted small">{categoriesOf(p).join(', ')} · {formatINR(p.price)}</span>
-                  {p.disabled && <span className="admin-hidden">Hidden from shop</span>}
+                  {p.disabled && <span className="admin-hidden">Out of stock</span>}
                 </div>
                 <div className="btn-row">
                   <button
                     className="btn btn-outline btn-small"
                     onClick={() => toggleEnabled(p)}
                     disabled={busy}
-                    aria-label={`${p.disabled ? 'Enable' : 'Disable'} ${p.name}`}
+                    aria-label={`${p.disabled ? 'Mark in stock:' : 'Mark out of stock:'} ${p.name}`}
                   >
-                    {p.disabled ? 'Enable' : 'Disable'}
+                    {p.disabled ? 'In stock' : 'Out of stock'}
                   </button>
                   <button className="btn btn-outline btn-small" onClick={() => startEdit(p)}>Edit</button>
                   <button className="btn btn-outline btn-small" onClick={() => remove(p)} disabled={busy}>Delete</button>
